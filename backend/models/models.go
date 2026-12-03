@@ -61,6 +61,28 @@ type ContentIdea struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+// ContentPlan represents a full editorial calendar row matching BLSDM Komdigi's Excel workflow
+type ContentPlan struct {
+	ID            uint      `gorm:"primaryKey" json:"id"`
+	UserID        uint      `gorm:"not null" json:"user_id"`
+	User          User      `gorm:"foreignKey:UserID;constraint:OnDelete:CASCADE" json:"-"`
+	AuthorName    string    `json:"author_name"`
+	PublishDate   string    `gorm:"not null;index" json:"publish_date"` // YYYY-MM-DD
+	PublishTime   string    `json:"publish_time"`                       // e.g. "16:00"
+	Format        string    `json:"format"`                             // "Feeds", "Carrousel", "Reels", "Video", "Poster Infografis", "Podcast"
+	ContentPillar string    `json:"content_pillar"`                     // "Education/Information", "Entertainment", "Trend", "Konten Nasional"
+	Platform      string    `json:"platform"`                           // "All Sosmed", "Instagram/Facebook", "TikTok", "YouTube"
+	Concept       string    `gorm:"type:text;not null" json:"concept"`
+	ScriptDetail  string    `gorm:"type:text" json:"script_detail"`
+	Caption       string    `gorm:"type:text" json:"caption"`
+	Reference     string    `gorm:"type:text" json:"reference"`
+	Progress      string    `gorm:"default:'Draft'" json:"progress"` // "Draft", "Editing", "Review", "Scheduled", "Uploaded"
+	Goal          string    `gorm:"type:text" json:"goal"`
+	Notes         string    `gorm:"type:text" json:"notes"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type PodcastSpeaker struct {
 	ID          int    `json:"id"`
 	Name        string `json:"name"`

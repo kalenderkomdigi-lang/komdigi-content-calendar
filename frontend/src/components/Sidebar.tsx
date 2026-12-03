@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
-import { Calendar, History, LogOut, Sparkles, User, Menu, X, Shield, Mic, Users } from 'lucide-react';
+import { Calendar, History, LogOut, Sparkles, User, Menu, X, Shield, Mic, Users, Table2 } from 'lucide-react';
 import { removeToken, getCurrentUser } from '@/utils/api';
 import { useEffect, useState } from 'react';
 import ReminderNotification from './ReminderNotification';
@@ -41,6 +41,12 @@ export default function Sidebar() {
       href: '/calendar',
       icon: Calendar,
       desc: 'Kalender & Rekomendasi'
+    },
+    {
+      name: 'Tabel Jadwal Konten',
+      href: '/planner',
+      icon: Table2,
+      desc: 'Planner, Status & Ekspor'
     },
     {
       name: 'PodHub / Podcast',

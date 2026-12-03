@@ -190,42 +190,82 @@ func GetReminders(c *gin.Context) {
 		targetDate := now.AddDate(0, 0, i)
 		targetMonth := int(targetDate.Month())
 		targetDay := targetDate.Day()
+		targetDateStr := targetDate.Format("2006-01-02")
 
 		var events []models.Event
-		if err := config.DB.Where("month = ? AND day = ?", targetMonth, targetDay).Find(&events).Error; err != nil {
-			continue
+		if err := config.DB.Where("month = ? AND day = ?", targetMonth, targetDay).Find(&events).Error; err == nil {
+			for _, evt := range events {
+				item := ReminderItem{
+					ID:            evt.ID,
+					Title:         evt.Title,
+					Description:   evt.Description,
+					Category:      evt.Category,
+					Month:         evt.Month,
+					Day:           evt.Day,
+					DaysUntil:     i,
+					DateFormatted: fmt.Sprintf("%d %s", evt.Day, monthNames[evt.Month]),
+				}
+
+				if i == 0 {
+					item.Status = "today"
+					item.BadgeText = "Hari Ini 🚨"
+					item.Urgency = "high"
+					todayCount++
+				} else if i == 1 {
+					item.Status = "tomorrow"
+					item.BadgeText = "Besok (H-1) ⏳"
+					item.Urgency = "medium"
+					tomorrowCount++
+				} else {
+					item.Status = "upcoming"
+					item.BadgeText = fmt.Sprintf("%d Hari Lagi 📅", i)
+					item.Urgency = "normal"
+					upcomingCount++
+				}
+
+				reminders = append(reminders, item)
+			}
 		}
 
-		for _, evt := range events {
-			item := ReminderItem{
-				ID:            evt.ID,
-				Title:         evt.Title,
-				Description:   evt.Description,
-				Category:      evt.Category,
-				Month:         evt.Month,
-				Day:           evt.Day,
-				DaysUntil:     i,
-				DateFormatted: fmt.Sprintf("%d %s", evt.Day, monthNames[evt.Month]),
-			}
+		// Also include ContentPlan items that are not yet Uploaded for this date
+		var plans []models.ContentPlan
+		if err := config.DB.Where("publish_date = ? AND progress != ?", targetDateStr, "Uploaded").Find(&plans).Error; err == nil {
+			for _, p := range plans {
+				timeInfo := ""
+				if p.PublishTime != "" {
+					timeInfo = " • Jam " + p.PublishTime
+				}
+				desc := fmt.Sprintf("[%s • %s • Status: %s%s]", p.Format, p.Platform, p.Progress, timeInfo)
+				item := ReminderItem{
+					ID:            100000 + p.ID,
+					Title:         "[Jadwal Konten] " + p.Concept,
+					Description:   desc,
+					Category:      "custom",
+					Month:         targetMonth,
+					Day:           targetDay,
+					DaysUntil:     i,
+					DateFormatted: fmt.Sprintf("%d %s", targetDay, monthNames[targetMonth]),
+				}
 
-			if i == 0 {
-				item.Status = "today"
-				item.BadgeText = "Hari Ini 🚨"
-				item.Urgency = "high"
-				todayCount++
-			} else if i == 1 {
-				item.Status = "tomorrow"
-				item.BadgeText = "Besok (H-1) ⏳"
-				item.Urgency = "medium"
-				tomorrowCount++
-			} else {
-				item.Status = "upcoming"
-				item.BadgeText = fmt.Sprintf("%d Hari Lagi 📅", i)
-				item.Urgency = "normal"
-				upcomingCount++
-			}
+				if i == 0 {
+					item.Status = "today"
+					item.BadgeText = "Tayang Hari Ini 🚨"
+					item.Urgency = "high"
+					todayCount++
+				} else if i == 1 {
+					item.Status = "tomorrow"
+					item.BadgeText = "Besok (H-1) ⏳"
+					item.Urgency = "medium"
+					tomorrowCount++
+				} else {
+					item.Status = "upcoming"
+					item.BadgeText = fmt.Sprintf("%d Hari Lagi 📅", i)
+					item.Urgency = "normal"
+					upcomingCount++
+				}
 
-			reminders = append(reminders, item)
+				reminders = append(reminders, item)
+			}
 		}
 	}
 

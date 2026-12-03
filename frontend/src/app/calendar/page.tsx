@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import Sidebar from '@/components/Sidebar';
-import { apiFetch, getToken, EventItem, IdeaItem, VideoContent, getAbsoluteUrl } from '@/utils/api';
+import ContentPlanModal from '@/components/ContentPlanModal';
+import { apiFetch, getToken, EventItem, IdeaItem, VideoContent, ContentPlan, ContentPlanPayload, getAbsoluteUrl } from '@/utils/api';
 import { 
   ChevronLeft, 
   ChevronRight, 
@@ -39,7 +40,11 @@ import {
   Sparkle,
   Mic,
   Target,
-  Compass
+  Compass,
+  Plus,
+  CalendarPlus,
+  Edit3,
+  Table2
 } from 'lucide-react';
 import { 
   exportIdeasToPDF, 
@@ -147,8 +152,14 @@ export default function CalendarPage() {
   // Calendar States
   const [currentDate, setCurrentDate] = useState(new Date());
   const [events, setEvents] = useState<EventItem[]>([]);
+  const [monthPlans, setMonthPlans] = useState<ContentPlan[]>([]);
   const [selectedCell, setSelectedCell] = useState<{ date: Date; isCurrentMonth: boolean; dayNum: number } | null>(null);
   const [loadingEvents, setLoadingEvents] = useState(false);
+
+  // Content Plan Modal States
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<ContentPlan | null>(null);
+  const [planInitialData, setPlanInitialData] = useState<Partial<ContentPlanPayload> | undefined>(undefined);
 
   // Copilot Form States
   const [customTheme, setCustomTheme] = useState('');
@@ -175,13 +186,17 @@ export default function CalendarPage() {
   const currentYear = currentDate.getFullYear();
   const currentMonth = currentDate.getMonth(); // 0-11
 
-  // Fetch events for current month
+  // Fetch events and editorial content plans for current month
   const fetchMonthEvents = useCallback(async (year: number, month: number) => {
     setLoadingEvents(true);
     try {
       // API expects month 1-12
-      const data = await apiFetch<EventItem[]>(`/api/events?month=${month + 1}`);
-      setEvents(data);
+      const [eventsData, plansData] = await Promise.all([
+        apiFetch<EventItem[]>(`/api/events?month=${month + 1}`),
+        apiFetch<ContentPlan[]>(`/api/plans?month=${month + 1}&year=${year}`).catch(() => [] as ContentPlan[]),
+      ]);
+      setEvents(eventsData);
+      setMonthPlans(plansData || []);
     } catch (err: any) {
       showFeedback('Gagal memuat hari penting: ' + err.message, 'error');
     } finally {
@@ -454,6 +469,81 @@ export default function CalendarPage() {
     return `${selectedCell.dayNum} ${MONTH_NAMES[selectedCell.date.getMonth()]} ${selectedCell.date.getFullYear()}`;
   };
 
+  const getSelectedDateISO = () => {
+    const d = selectedCell ? selectedCell.date : new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(selectedCell ? selectedCell.dayNum : d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const mapIdeaFormatToPlanner = (fmt?: string): string => {
+    const f = (fmt || '').toLowerCase();
+    if (f.includes('carousel') || f.includes('carrousel')) return 'Carrousel';
+    if (f.includes('reels') || f.includes('tiktok')) return 'Reels';
+    if (f.includes('poster') || f.includes('infografis')) return 'Poster Infografis';
+    if (f.includes('motion')) return 'Motion Graphic';
+    if (f.includes('podcast')) return 'Podcast';
+    if (f.includes('video')) return 'Video';
+    return 'Feeds';
+  };
+
+  const formatVideoToScriptText = (video?: VideoContent): string => {
+    if (!video) return '';
+    const lines: string[] = [`${video.title} (${video.format} - ${video.duration})`];
+    if (video.hook) lines.push(`Hook: ${video.hook}`);
+    video.scenes?.forEach((s, i) => {
+      lines.push(`\n${s.duration || `Bagian ${i + 1}`}:`);
+      if (s.narration) lines.push(s.narration);
+      if (s.visual) lines.push(`Visual: ${s.visual}`);
+    });
+    if (video.cta) lines.push(`\nCTA: ${video.cta}`);
+    return lines.join('\n');
+  };
+
+  const handleOpenScheduleFromIdea = (idea: IdeaItem, idx: number) => {
+    const video = generatedVideos[idx];
+    const tags = video?.hashtags?.length ? `\n\n${video.hashtags.join(' ')}` : '';
+    setEditingPlan(null);
+    setPlanInitialData({
+      publish_date: getSelectedDateISO(),
+      format: mapIdeaFormatToPlanner(idea.format),
+      content_pillar: idea.pillar || (selectedPillar !== 'Semua Pilar' ? selectedPillar : 'Education/Information'),
+      platform: 'All Sosmed',
+      concept: `${idea.title}${idea.summary ? ` — ${idea.summary}` : ''}`,
+      script_detail: formatVideoToScriptText(video),
+      caption: video?.caption ? `${video.caption}${tags}` : '',
+      reference: idea.reference_url || '',
+      progress: video ? 'Scheduled' : 'Draft',
+      goal: customTheme ? `Tema Kalender: ${customTheme}` : '',
+    });
+    setPlanModalOpen(true);
+  };
+
+  const handleQuickPlanProgress = async (planId: number, newProgress: string) => {
+    try {
+      setMonthPlans((prev) => prev.map((p) => (p.id === planId ? { ...p, progress: newProgress } : p)));
+      await apiFetch(`/api/plans/${planId}/progress`, {
+        method: 'PATCH',
+        body: JSON.stringify({ progress: newProgress }),
+      });
+      showFeedback(`Status jadwal diperbarui menjadi "${newProgress}"`, 'success');
+    } catch (err: any) {
+      showFeedback('Gagal memperbarui status: ' + err.message, 'error');
+    }
+  };
+
+  const handleDeleteDayPlan = async (planId: number) => {
+    if (!confirm('Hapus jadwal konten ini dari tanggal tersebut?')) return;
+    try {
+      await apiFetch(`/api/plans/${planId}`, { method: 'DELETE' });
+      setMonthPlans((prev) => prev.filter((p) => p.id !== planId));
+      showFeedback('Jadwal konten dihapus.', 'success');
+    } catch (err: any) {
+      showFeedback('Gagal menghapus jadwal: ' + err.message, 'error');
+    }
+  };
+
   const calendarDays = generateCalendarDays();
   const today = new Date();
   const isToday = (d: Date) => 
@@ -578,6 +668,8 @@ export default function CalendarPage() {
             ) : (
               calendarDays.map((cell, idx) => {
                 const dayEvents = events.filter(e => e.day === cell.dayNum && cell.isCurrentMonth);
+                const cellIsoDate = `${cell.date.getFullYear()}-${String(cell.date.getMonth() + 1).padStart(2, '0')}-${String(cell.dayNum).padStart(2, '0')}`;
+                const dayPlans = cell.isCurrentMonth ? monthPlans.filter(p => p.publish_date === cellIsoDate) : [];
                 const isSelected = selectedCell && 
                   selectedCell.dayNum === cell.dayNum && 
                   selectedCell.isCurrentMonth === cell.isCurrentMonth;
@@ -605,13 +697,13 @@ export default function CalendarPage() {
                       </span>
                     </div>
 
-                    {/* Desktop Events rendering */}
+                    {/* Desktop Events & Content Plans rendering */}
                     <div className="space-y-1 overflow-y-auto flex-1 max-h-[85px] mt-0.5 pr-0.5 hidden md:block">
                       {dayEvents.map((evt) => {
                         const themeColors = CATEGORY_THEMES[evt.category] || { bg: 'bg-slate-50', text: 'text-slate-700', dot: 'bg-slate-500', border: 'border-slate-200' };
                         return (
                           <div
-                            key={evt.id}
+                            key={`evt-${evt.id}`}
                             className={`text-[10px] font-bold px-2 py-1 rounded-md truncate flex items-center space-x-1.5 border ${themeColors.bg} ${themeColors.text} ${themeColors.border}`}
                             title={`${CATEGORY_LABELS[evt.category] || evt.category}: ${evt.title}`}
                           >
@@ -624,6 +716,26 @@ export default function CalendarPage() {
                           </div>
                         );
                       })}
+                      {dayPlans.map((plan) => {
+                        const isUploaded = plan.progress === 'Uploaded';
+                        const isScheduled = plan.progress === 'Scheduled';
+                        return (
+                          <div
+                            key={`plan-${plan.id}`}
+                            className={`text-[10px] font-bold px-2 py-1 rounded-md truncate flex items-center space-x-1 border ${
+                              isUploaded
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : isScheduled
+                                ? 'bg-sky-50 text-sky-800 border-sky-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-300'
+                            }`}
+                            title={`[${plan.format} | ${plan.progress}] ${plan.concept}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${isUploaded ? 'bg-emerald-500' : isScheduled ? 'bg-sky-500' : 'bg-slate-500'}`}></span>
+                            <span className="truncate">{plan.format ? `[${plan.format}] ` : ''}{plan.concept}</span>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Mobile Dots indicators */}
@@ -632,12 +744,19 @@ export default function CalendarPage() {
                         const themeColors = CATEGORY_THEMES[evt.category] || { dot: 'bg-slate-500' };
                         return (
                           <span 
-                            key={evt.id} 
+                            key={`mevt-${evt.id}`} 
                             className={`h-1.5 w-1.5 rounded-full ${themeColors.dot}`} 
                             title={`${CATEGORY_LABELS[evt.category] || evt.category}: ${evt.title}`}
                           />
                         );
                       })}
+                      {dayPlans.map((plan) => (
+                        <span
+                          key={`mplan-${plan.id}`}
+                          className={`h-1.5 w-1.5 rounded-full ${plan.progress === 'Uploaded' ? 'bg-emerald-500' : 'bg-sky-600'}`}
+                          title={`[${plan.format}] ${plan.concept}`}
+                        />
+                      ))}
                     </div>
                   </div>
                 );
@@ -753,6 +872,96 @@ export default function CalendarPage() {
                         );
                       }
                       return null;
+                    })()}
+
+                    {/* Editorial Content Plans scheduled on this date (supports multiple items per day) */}
+                    {(() => {
+                      const iso = getSelectedDateISO();
+                      const dayPlans = monthPlans.filter(p => p.publish_date === iso);
+                      return (
+                        <div className="p-4 bg-white border border-slate-200 rounded-xl space-y-3 shadow-2xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center space-x-2">
+                              <Table2 className="h-4 w-4 text-sky-600" />
+                              <span className="text-xs font-extrabold text-[#0B2545] uppercase tracking-wider">
+                                Jadwal Konten Terdaftar ({dayPlans.length})
+                              </span>
+                            </div>
+                            <button
+                              onClick={() => {
+                                setEditingPlan(null);
+                                setPlanInitialData({
+                                  publish_date: iso,
+                                  concept: customTheme || '',
+                                  progress: 'Draft',
+                                });
+                                setPlanModalOpen(true);
+                              }}
+                              className="px-2.5 py-1.5 bg-[#0B2545] hover:bg-[#081C35] text-white rounded-lg text-[10.5px] font-bold flex items-center space-x-1 cursor-pointer"
+                            >
+                              <Plus className="h-3 w-3 text-amber-400" />
+                              <span>Tambah Konten di Tanggal Ini</span>
+                            </button>
+                          </div>
+
+                          {dayPlans.length === 0 ? (
+                            <p className="text-[11px] text-slate-500 italic">
+                              Belum ada jadwal konten produksi pada tanggal ini. Klik tombol tambah di atas atau jadwalkan langsung dari ide AI di bawah.
+                            </p>
+                          ) : (
+                            <div className="space-y-2">
+                              {dayPlans.map((plan) => (
+                                <div key={plan.id} className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="px-2 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-extrabold text-[#0B2545]">
+                                        {plan.format || 'Feeds'}
+                                      </span>
+                                      {plan.content_pillar && (
+                                        <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[10px] font-bold text-blue-800">
+                                          {plan.content_pillar}
+                                        </span>
+                                      )}
+                                      <span className="text-[10px] font-semibold text-slate-500">
+                                        {plan.platform}{plan.publish_time ? ` • ${plan.publish_time}` : ''}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center space-x-1.5">
+                                      <select
+                                        value={plan.progress}
+                                        onChange={(e) => handleQuickPlanProgress(plan.id, e.target.value)}
+                                        className="text-[10px] font-extrabold px-2 py-0.5 rounded-md border border-slate-300 bg-white text-slate-800 cursor-pointer"
+                                      >
+                                        {['Draft', 'Editing', 'Review', 'Scheduled', 'Uploaded'].map((opt) => (
+                                          <option key={opt} value={opt}>{opt}</option>
+                                        ))}
+                                      </select>
+                                      <button
+                                        onClick={() => {
+                                          setEditingPlan(plan);
+                                          setPlanModalOpen(true);
+                                        }}
+                                        className="p-1 text-blue-600 hover:bg-blue-100 rounded cursor-pointer"
+                                        title="Edit Jadwal"
+                                      >
+                                        <Edit3 className="h-3 w-3" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleDeleteDayPlan(plan.id)}
+                                        className="p-1 text-rose-600 hover:bg-rose-100 rounded cursor-pointer"
+                                        title="Hapus Jadwal"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <p className="text-xs font-semibold text-slate-800 leading-snug">{plan.concept}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
                     })()}
 
                     {/* AI Theme Recommendation Section */}
@@ -1106,6 +1315,15 @@ export default function CalendarPage() {
                                 </>
                               )}
                             </button>
+
+                            <button
+                              onClick={() => handleOpenScheduleFromIdea(idea, idx)}
+                              className="inline-flex items-center space-x-1 text-[10px] font-bold text-white bg-emerald-700 hover:bg-emerald-800 border border-emerald-800 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
+                              title="Masukkan ide ini ke Tabel Jadwal Konten Instansi"
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5 text-emerald-200" />
+                              <span>Jadwalkan ke Kalender</span>
+                            </button>
                           </div>
 
                           {/* Video / Carousel / Poster concept result */}
@@ -1297,6 +1515,22 @@ export default function CalendarPage() {
             </div>
           </>
         )}
+
+        {/* Modal Tambah/Edit Jadwal Konten (dari Tanggal atau AI Idea) */}
+        <ContentPlanModal
+          isOpen={planModalOpen}
+          onClose={() => {
+            setPlanModalOpen(false);
+            setEditingPlan(null);
+            setPlanInitialData(undefined);
+          }}
+          editingPlan={editingPlan}
+          initialData={planInitialData}
+          onSaved={(_saved, isEdit) => {
+            showFeedback(isEdit ? 'Jadwal konten diperbarui!' : 'Konten berhasil dijadwalkan ke Kalender Instansi!', 'success');
+            fetchMonthEvents(currentYear, currentMonth);
+          }}
+        />
 
       </main>
     </div>

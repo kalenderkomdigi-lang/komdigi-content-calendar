@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Sidebar from '@/components/Sidebar';
+import ContentPlanModal from '@/components/ContentPlanModal';
 import { apiFetch, getToken, getApiBaseUrl } from '@/utils/api';
 import { 
   Sparkles, 
@@ -13,6 +14,7 @@ import {
   Check, 
   Info,
   Calendar,
+  CalendarPlus,
   PenTool,
   Upload,
   Trash2,
@@ -47,6 +49,7 @@ export default function GenerateCaptionPage() {
   // Output States
   const [generatedCaption, setGeneratedCaption] = useState('');
   const [copiedCaption, setCopiedCaption] = useState(false);
+  const [planModalOpen, setPlanModalOpen] = useState(false);
 
   // Authentication check
   useEffect(() => {
@@ -350,23 +353,33 @@ export default function GenerateCaptionPage() {
             </button>
 
             {generatedCaption && (
-              <button
-                onClick={handleSaveContent}
-                disabled={saving}
-                className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center space-x-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {saving ? (
-                  <>
-                    <span className="h-4 w-4 rounded-full border-2 border-white/20 border-t-white animate-spin"></span>
-                    <span>Menyimpan ke Arsip...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save className="h-4 w-4" />
-                    <span>Simpan Caption ke Riwayat Konten</span>
-                  </>
-                )}
-              </button>
+              <div className="space-y-2.5">
+                <button
+                  onClick={handleSaveContent}
+                  disabled={saving}
+                  className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center space-x-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {saving ? (
+                    <>
+                      <span className="h-4 w-4 rounded-full border-2 border-white/20 border-t-white animate-spin"></span>
+                      <span>Menyimpan ke Arsip...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      <span>Simpan Caption ke Riwayat Konten</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => setPlanModalOpen(true)}
+                  className="w-full py-3 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center space-x-2 cursor-pointer"
+                >
+                  <CalendarPlus className="h-4 w-4" />
+                  <span>Jadwalkan ke Tabel Kalender Konten</span>
+                </button>
+              </div>
             )}
           </div>
 
@@ -456,6 +469,23 @@ export default function GenerateCaptionPage() {
           </div>
 
         </div>
+
+        <ContentPlanModal
+          isOpen={planModalOpen}
+          onClose={() => setPlanModalOpen(false)}
+          initialData={{
+            publish_date: publishDate,
+            format: imageFile ? 'Feeds' : 'Carrousel',
+            content_pillar: 'Education/Information',
+            platform: 'All Sosmed',
+            concept: customTheme || 'Publikasi Dokumentasi Visual BLSDM Komdigi',
+            caption: generatedCaption,
+            progress: 'Scheduled',
+          }}
+          onSaved={() => {
+            showFeedback('Caption berhasil dijadwalkan ke Tabel Kalender Konten!', 'success');
+          }}
+        />
 
       </main>
     </div>

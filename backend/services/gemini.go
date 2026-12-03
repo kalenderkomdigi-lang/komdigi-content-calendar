@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"content-calendar-backend/models"
+
 	"github.com/google/generative-ai-go/genai"
 	"google.golang.org/api/option"
 )

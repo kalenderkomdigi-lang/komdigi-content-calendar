@@ -65,6 +65,18 @@ func main() {
 		api.POST("/events", middleware.AuthMiddleware(), controllers.SaveEvent)
 		api.DELETE("/events/:id", middleware.AuthMiddleware(), controllers.DeleteEvent)
 
+		// Editorial Content Plan Routes (Full Calendar Planner replacing Excel workflow)
+		plans := api.Group("/plans")
+		plans.Use(middleware.AuthMiddleware())
+		{
+			plans.GET("", controllers.GetContentPlans)
+			plans.POST("", controllers.CreateContentPlan)
+			plans.POST("/import", controllers.BulkImportContentPlans)
+			plans.PUT("/:id", controllers.UpdateContentPlan)
+			plans.PATCH("/:id/progress", controllers.UpdateContentPlanProgress)
+			plans.DELETE("/:id", controllers.DeleteContentPlan)
+		}
+
 		// Content Generation & Log Routes
 		content := api.Group("/content")
 		{

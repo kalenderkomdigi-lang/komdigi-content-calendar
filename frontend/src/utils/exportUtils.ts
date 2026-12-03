@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { IdeaItem, VideoContent, ContentIdea, PodcastEpisode } from '@/utils/api';
+import { IdeaItem, VideoContent, ContentIdea, PodcastEpisode, ContentPlan } from '@/utils/api';
 
 interface DocWithAutoTable extends jsPDF {
   lastAutoTable?: {
@@ -826,5 +826,124 @@ export const exportPodcastScriptToTXT = (episode: PodcastEpisode) => {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+};
+
+// ==========================================
+// 5. MONTHLY EDITORIAL PLANNER EXPORTS (REPLACES LEGACY XLSX)
+// ==========================================
+
+const formatIndoDayDate = (dateStr: string): string => {
+  if (!dateStr) return '-';
+  try {
+    const parts = dateStr.split('-').map(Number);
+    if (parts.length !== 3) return dateStr;
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    return d.toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return dateStr;
+  }
+};
+
+export const exportMonthlyPlansToExcel = (periodLabel: string, plans: ContentPlan[]) => {
+  const wb = XLSX.utils.book_new();
+
+  const headerBanner = [[`Kalender Konten ${periodLabel} - BLSDM Komdigi Manado`]];
+  const colHeaders = [[
+    'No',
+    'Hari / Tgl',
+    'Jam',
+    'Format',
+    'Content Pillar',
+    'Platform',
+    'Concept',
+    'Caption',
+    'Reference',
+    'Progress',
+    'Goal',
+    'Notes',
+  ]];
+
+  const dataRows = plans.map((plan, idx) => [
+    idx + 1,
+    formatIndoDayDate(plan.publish_date),
+    plan.publish_time || '',
+    plan.format || '',
+    plan.content_pillar || '',
+    plan.platform || 'All Sosmed',
+    plan.concept || '',
+    plan.caption || '',
+    plan.reference || '',
+    plan.progress || 'Draft',
+    plan.goal || '',
+    plan.notes || '',
+  ]);
+
+  const ws = XLSX.utils.aoa_to_sheet([...headerBanner, [], ...colHeaders, ...dataRows]);
+  ws['!cols'] = [
+    { wch: 5 },  // No
+    { wch: 22 }, // Hari / Tgl
+    { wch: 9 },  // Jam
+    { wch: 16 }, // Format
+    { wch: 22 }, // Content Pillar
+    { wch: 18 }, // Platform
+    { wch: 45 }, // Concept
+    { wch: 50 }, // Caption
+    { wch: 35 }, // Reference
+    { wch: 14 }, // Progress
+    { wch: 28 }, // Goal
+    { wch: 28 }, // Notes
+  ];
+
+  XLSX.utils.book_append_sheet(wb, ws, sanitizeFilename(periodLabel).substring(0, 30) || 'Kalender Konten');
+  XLSX.writeFile(wb, `Kalender_Konten_${sanitizeFilename(periodLabel)}.xlsx`);
+};
+
+export const exportMonthlyPlansToPDF = (periodLabel: string, plans: ContentPlan[]) => {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  addPDFHeader(
+    doc,
+    `REKAP KALENDER KONTEN PUBLIKASI: ${periodLabel.toUpperCase()}`,
+    `Total Agenda Terjadwal: ${plans.length} Konten | Dicetak dari Sistem Editorial Calendar BLSDM Komdigi`
+  );
+
+  const body = plans.map((plan, idx) => [
+    String(idx + 1),
+    `${formatIndoDayDate(plan.publish_date)}${plan.publish_time ? `\nJam ${plan.publish_time}` : ''}`,
+    sanitizePDFText(plan.format || '-'),
+    sanitizePDFText(plan.content_pillar || '-'),
+    sanitizePDFText(plan.platform || 'All Sosmed'),
+    sanitizePDFText(plan.concept || '-'),
+    sanitizePDFText(plan.caption ? (plan.caption.length > 140 ? plan.caption.slice(0, 140) + '...' : plan.caption) : '-'),
+    sanitizePDFText(plan.progress || 'Draft'),
+    sanitizePDFText([plan.goal, plan.notes].filter(Boolean).join(' | ') || '-'),
+  ]);
+
+  autoTable(doc, {
+    startY: 48,
+    head: [['No', 'Hari / Tgl & Jam', 'Format', 'Pilar', 'Platform', 'Concept', 'Caption', 'Progress', 'Goal & Notes']],
+    body,
+    theme: 'grid',
+    headStyles: { fillColor: [11, 37, 69], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+    bodyStyles: { fontSize: 7.5, textColor: [30, 41, 59], cellPadding: 2.2 },
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 32 },
+      2: { cellWidth: 20 },
+      3: { cellWidth: 28 },
+      4: { cellWidth: 22 },
+      5: { cellWidth: 52 },
+      6: { cellWidth: 52 },
+      7: { cellWidth: 20, halign: 'center' },
+      8: { cellWidth: 34 },
+    },
+  });
+
+  addPDFFooter(doc);
+  doc.save(`Kalender_Konten_${sanitizeFilename(periodLabel)}.pdf`);
 };
 

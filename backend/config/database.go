@@ -54,7 +54,7 @@ func ConnectDatabase() {
 
 			// Auto Migration
 			log.Println("Running database migrations...")
-			err = migrationDb.AutoMigrate(&models.User{}, &models.Event{}, &models.ContentIdea{}, &models.PodcastEpisode{})
+			err = migrationDb.AutoMigrate(&models.User{}, &models.Event{}, &models.ContentIdea{}, &models.PodcastEpisode{}, &models.ContentPlan{})
 			if err == nil {
 				log.Println("Database migration completed.")
 				database.SeedDatabase(migrationDb)
@@ -121,7 +121,7 @@ func ConnectDatabase() {
 
 	// Auto Migration
 	log.Println("Running database migrations...")
-	err = db.AutoMigrate(&models.User{}, &models.Event{}, &models.ContentIdea{}, &models.PodcastEpisode{})
+	err = db.AutoMigrate(&models.User{}, &models.Event{}, &models.ContentIdea{}, &models.PodcastEpisode{}, &models.ContentPlan{})
 	if err != nil {
 		log.Fatalf("Database migration failed: %v", err)
 	}

@@ -73,6 +73,41 @@ export interface ContentIdea {
   created_at: string;
 }
 
+export interface ContentPlan {
+  id: number;
+  user_id: number;
+  author_name?: string;
+  publish_date: string; // YYYY-MM-DD
+  publish_time: string;
+  format: string;
+  content_pillar: string;
+  platform: string;
+  concept: string;
+  script_detail?: string;
+  caption: string;
+  reference: string;
+  progress: string; // 'Draft' | 'Editing' | 'Review' | 'Scheduled' | 'Uploaded'
+  goal: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContentPlanPayload {
+  publish_date: string;
+  publish_time?: string;
+  format?: string;
+  content_pillar?: string;
+  platform?: string;
+  concept: string;
+  script_detail?: string;
+  caption?: string;
+  reference?: string;
+  progress?: string;
+  goal?: string;
+  notes?: string;
+}
+
 export interface VideoScene {
   scene_number: number;
   visual: string;
